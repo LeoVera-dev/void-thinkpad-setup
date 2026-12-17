@@ -1,71 +1,84 @@
-# Void Linux ThinkPad Setup (Leo)
+# Void Linux ThinkPad Setup (Leo) — "everything" edition
 
-One-shot bootstrap for recreating this Void + niri desktop setup on a ThinkPad.
+One command bootstrap to recreate my Void Linux + `niri` desktop on a ThinkPad.
 
-It is designed for **Void Linux (glibc, x86_64)** and mirrors the setup from this machine:
-- `niri` (Wayland) + `waybar` + `mako` + `fuzzel` + `ghostty`
-- `zsh` + `starship` + `tmux` + `neovim` + `yazi` + `btop` + `lazygit`
-- `keyd` (Caps Lock tap = Esc, hold = Ctrl)
-- dotfiles restored from the bare repo [`LeoVera-dev/dotfiles`](https://github.com/LeoVera-dev/dotfiles)
-- nvim config restored from [`LeoVera-dev/nvim`](https://github.com/LeoVera-dev/nvim)
+This repo is **private** because it also contains a snapshot of my configs, local binaries/scripts, and app payloads.
 
-> **Read before running:** this script makes system changes (installs packages, enables services, writes `/etc/keyd/default.conf`). Review it first. It is idempotent-ish but not magic.
+## What this sets up
 
-## Quick start (fresh Void install)
+- **Void packages** (desktop/dev/fonts/firmware): niri, Waybar, mako, fuzzel, ghostty, kitty, pipewire/wireplumber, NetworkManager, bluez, keyd, sddm, zsh, starship, tmux, neovim, yazi, etc. (see [`pkg/packages.txt`](pkg/packages.txt))
+- **runit services**: dbus, NetworkManager, acpid, chronyd, keyd, bluetoothd, udevd, sddm, elogind, polkitd (+ optional tlp for ThinkPad)
+- **System config**: `/etc/keyd/default.conf` (Caps tap=Esc, hold=Ctrl)
+- **My dotfiles (exact)**: restores bare repo `~/.dotfiles` from [`payload/dotfiles.git.tar.gz`](payload/dotfiles.git.tar.gz) and checks it out to `$HOME`
+- **My configs (current snapshot)**: restores `~/.config/*` from `payload/chunks/config-all.tar.gz.part-*` (caches excluded)
+- **My nvim config (current worktree snapshot)**: `payload/nvim-config.tar.gz` (overlaid into `~/.config/nvim`)
+- **My ~/bin and ~/.local/bin**: scripts + binaries (`niri-session`, `tmux-sessionizer`, `bt-classic-pair`, `music-now`, `music-tui`, `yt2mp3`, `t3`, `gh`, `uv`, `uvx`, `llama`, `herdr-core`, etc.)
+- **Local app payloads**: Helium AppImage, herdr-app, llama.cpp cli/server (reassembled from chunks)
+- **Themes/icons** bundled: Vague GTK theme + Everforest cursors
+
+## Install on a fresh Void ThinkPad
 
 ```sh
-# as a regular user with sudo access
+# 1) base packages
 sudo xbps-install -Syu xbps
 sudo xbps-install -Sy git
 
+# 2) clone this repo
 git clone https://github.com/LeoVera-dev/void-thinkpad-setup.git
 cd void-thinkpad-setup
+
+# 3) run (does everything)
 chmod +x setup.sh
 sudo ./setup.sh --user "$USER"
+
+# optional preview
+# sudo ./setup.sh --user "$USER" --dry-run
 ```
 
-## What it does
+Then reboot, log in via SDDM, and pick the **niri** session (or run `~/bin/niri-session` from a TTY).
 
-1. Updates xbps and installs packages (base desktop + dev + fonts + ThinkPad firmware/power)
-2. Enables runit services (dbus, NetworkManager, keyd, sddm, bluetoothd, chronyd, acpid, etc.)
-3. Installs system `keyd` config to `/etc/keyd/default.conf`
-4. Restores dotfiles (bare repo checkout into `$HOME`)
-5. Clones nvim config into `~/.config/nvim` (if missing)
-6. Installs bundled themes/icons (`Vague` GTK theme, Everforest cursors) into `~/.themes` / `~/.icons`
-7. Ensures `~/bin` scripts are executable and common dirs exist
-8. Prints a manual checklist for secrets / machine-specific items
-
-## Options
+## Flags
 
 ```sh
-sudo ./setup.sh --user leo            # required: the target desktop user
-sudo ./setup.sh --user leo --no-packages   # skip xbps package install
-sudo ./setup.sh --user leo --no-services   # skip service enabling
-sudo ./setup.sh --user leo --no-dotfiles   # skip dotfiles/nvim restore
-sudo ./setup.sh --user leo --dry-run       # print actions only
+sudo ./setup.sh --user "$USER" --dry-run
+sudo ./setup.sh --user "$USER" --no-packages
+sudo ./setup.sh --user "$USER" --no-services
+sudo ./setup.sh --user "$USER" --no-payload
+sudo ./setup.sh --user "$USER" --no-dotfiles
+sudo ./setup.sh --user "$USER" --no-thinkpad
 ```
 
-## After reboot / first login
+## ThinkPad notes
 
-- Log in via SDDM and start the niri session (or run `~/bin/niri-session` from a TTY).
-- Connect wifi with `nmtui` / NetworkManager.
-- Verify: audio (`wpctl status`), brightness keys, bluetooth (`bluetoothctl`), touchpad.
-- Copy secrets manually (NOT in this repo): `~/.ssh`, `~/.gnupg`, `~/.config/opencode/service.json`.
-- Reinstall personal `~/.local/bin` tools (t3, gh, uv, herdr, helium, etc.) as needed.
-- For Flatpaks: `flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo` then install apps (e.g. Obsidian).
+- Script installs common Intel ThinkPad firmware (`linux-firmware-intel`, `intel-ucode`, `sof-firmware`) and enables `tlp` when `--thinkpad` is on.
+- **Edit `~/.config/niri/config.kdl`** after install for the ThinkPad's display/output name (current config contains output names from the old machine).
+- Check Wi-Fi (`nmtui`), audio (`wpctl status`), brightness, touchpad/trackpoint, and bluetooth after first boot.
+- If your ThinkPad is AMD, replace Intel firmware/microcode packages in [`pkg/packages.txt`](pkg/packages.txt) before running.
 
-## Notes / ThinkPad specifics
+## Secrets / auth (intentionally NOT restored)
 
-- Installs common ThinkPad firmware: `linux-firmware-intel`, `intel-ucode`, `sof-firmware` (audio), `mesa-dri`, `vulkan-loader`/Intel Vulkan.
-- Installs `tlp` for battery life (does **not** enable it automatically if you prefer another power stack; enable with `ln -s /etc/sv/tlp /var/service/`).
-- If your ThinkPad is AMD, install the AMD firmware/ucode packages instead.
-- The niri config in dotfiles includes monitor/output names from the original machine; adjust `~/.config/niri/config.kdl` for the ThinkPad display.
-- The setup uses `dbus-run-session -- niri` (see `~/bin/niri-session`) which is the known-good pattern for Void/niri.
+These are excluded from the payload for safety (even in a private repo):
+- `~/.config/opencode/service.json` (password)
+- `~/.config/gh/hosts.yml` (GitHub auth token)
+- SSH/GPG keys (`~/.ssh`, `~/.gnupg`)
 
-## What is intentionally NOT automated
+After install:
+```sh
+gh auth login
+# recreate opencode service config manually if needed
+```
 
-- Secrets/keys (`~/.ssh`, `~/.gnupg`, tokens, `opencode/service.json`)
-- Disk partitioning / bootloader
-- `~/.local/bin` proprietary/personal binaries
-- Browser profile sync
-- Machine-specific monitor layout
+## What's in `payload/`
+
+- `dotfiles.git.tar.gz` - exact bare repo snapshot of `~/.dotfiles`
+- `chunks/config-all.tar.gz.part-*` - split archive of `~/.config` (caches excluded)
+- `config-desktop.tar.gz` - smaller trimmed config archive (fallback)
+- `nvim-config.tar.gz` - exact `~/.config/nvim` worktree snapshot
+- `home/bin/*`, `home/.local/bin/*` - scripts/binaries
+- `chunks/helium.AppImage.part-*`, `chunks/herdr-app.part-*`, `chunks/llama-cli.part-*`, `apps/llama-server`
+
+## Notes
+
+- PipeWire is started by niri config (`spawn-at-startup "pipewire"`), matching the current setup.
+- `~/bin/niri-session` launches niri via `dbus-run-session -- /usr/bin/niri` (the Void-safe pattern).
+- The setup is opinionated/personal; review before running.
