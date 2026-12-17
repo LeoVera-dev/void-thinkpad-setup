@@ -330,6 +330,14 @@ restore_payload() {
   log "Fixing ownership under $TARGET_HOME for restored files"
   run chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/bin" "$TARGET_HOME/.local" "$TARGET_HOME/.config" || true
 
+  # Recreate common local-bin symlinks for bundled apps
+  as_user mkdir -p "$TARGET_HOME/.local/bin"
+  [[ -x "$TARGET_HOME/.local/opt/helium/helium.AppImage" ]] && run ln -sfn "$TARGET_HOME/.local/opt/helium/helium.AppImage" "$TARGET_HOME/.local/bin/helium" || true
+  [[ -x "$TARGET_HOME/.local/share/herdr-app/herdr-app" ]] && run ln -sfn "$TARGET_HOME/.local/share/herdr-app/herdr-app" "$TARGET_HOME/.local/bin/herdr-app" || true
+  [[ -x "$TARGET_HOME/.local/share/llama.cpp/llama-cli" ]] && run ln -sfn "$TARGET_HOME/.local/share/llama.cpp/llama-cli" "$TARGET_HOME/.local/bin/llama-cli" || true
+  [[ -x "$TARGET_HOME/.local/share/llama.cpp/llama-server" ]] && run ln -sfn "$TARGET_HOME/.local/share/llama.cpp/llama-server" "$TARGET_HOME/.local/bin/llama-server" || true
+  [[ -x "$TARGET_HOME/.local/bin/herdr-core" ]] && run ln -sfn herdr-core "$TARGET_HOME/.local/bin/hc" || true
+
   # Ensure executables
   run chmod +x "$TARGET_HOME/bin/niri-session" "$TARGET_HOME/bin/tmux-sessionizer" 2>/dev/null || true
   for f in bt-classic-pair music-now music-tui obsidian t3 yt2mp3 gh uv uvx llama herdr-core; do

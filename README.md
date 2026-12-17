@@ -12,7 +12,7 @@ This repo is **private** because it also contains a snapshot of my configs, loca
 - **My dotfiles (exact)**: restores bare repo `~/.dotfiles` from [`payload/dotfiles.git.tar.gz`](payload/dotfiles.git.tar.gz) and checks it out to `$HOME`
 - **My configs (current snapshot)**: restores `~/.config/*` from `payload/chunks/config-all.tar.gz.part-*` (caches excluded)
 - **My nvim config (current worktree snapshot)**: `payload/nvim-config.tar.gz` (overlaid into `~/.config/nvim`)
-- **My ~/bin and ~/.local/bin**: scripts + binaries (`niri-session`, `tmux-sessionizer`, `bt-classic-pair`, `music-now`, `music-tui`, `yt2mp3`, `t3`, `gh`, `uv`, `uvx`, `llama`, `herdr-core`, etc.)
+- **My ~/bin and ~/.local/bin**: scripts + binaries (`niri-session`, `tmux-sessionizer`, `bt-classic-pair`, `music-now`, `music-tui`, `yt2mp3`, `t3`, `gh`, `uv`, `uvx`, `llama`, `herdr-core`, `obsidian`) and symlinks for bundled apps (`helium`, `herdr-app`, `llama-cli`, `llama-server`, `hc`)
 - **Local app payloads**: Helium AppImage, herdr-app, llama.cpp cli/server (reassembled from chunks)
 - **Themes/icons** bundled: Vague GTK theme + Everforest cursors
 
