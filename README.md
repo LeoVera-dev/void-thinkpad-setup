@@ -27,7 +27,10 @@ sudo xbps-install -Sy git
 git clone https://github.com/LeoVera-dev/void-thinkpad-setup.git
 cd void-thinkpad-setup
 
-# 3) run (does everything)
+# 3) authenticate GitHub (needed to download private payload release)
+gh auth login
+
+# 4) run (does everything)
 chmod +x setup.sh
 sudo ./setup.sh --user "$USER"
 
@@ -68,14 +71,18 @@ gh auth login
 # recreate opencode service config manually if needed
 ```
 
-## What's in `payload/`
+## Payload (how the "everything" gets onto the ThinkPad)
 
-- `dotfiles.git.tar.gz` - exact bare repo snapshot of `~/.dotfiles`
-- `chunks/config-all.tar.gz.part-*` - split archive of `~/.config` (caches excluded)
-- `config-desktop.tar.gz` - smaller trimmed config archive (fallback)
-- `nvim-config.tar.gz` - exact `~/.config/nvim` worktree snapshot
-- `home/bin/*`, `home/.local/bin/*` - scripts/binaries
-- `chunks/helium.AppImage.part-*`, `chunks/herdr-app.part-*`, `chunks/llama-cli.part-*`, `apps/llama-server`
+The big personal payload is stored as a GitHub release asset on this same repo (`payload-v1`): `void-payload.tar.gz.part-*`.
+
+`setup.sh` downloads + reassembles + extracts it automatically (uses `gh` and your GitHub auth). This avoids git push size limits.
+
+Payload contains:
+- exact `~/.dotfiles` bare repo snapshot
+- full `~/.config` snapshot (caches/secrets excluded)
+- exact `~/.config/nvim` worktree snapshot
+- `~/bin` and `~/.local/bin` scripts/binaries (including local `gh/uv/uvx/llama/herdr-core/t3/...`)
+- Helium/herdr-app/llama app binaries
 
 ## Notes
 

@@ -78,6 +78,7 @@ gnome-keyring
 libnotify
 ImageMagick
 xtools
+github-cli
 
 # Fonts / themes
 nerd-fonts-ttf

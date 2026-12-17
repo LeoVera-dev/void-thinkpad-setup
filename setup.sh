@@ -9,10 +9,12 @@ set -euo pipefail
 #   --user <name>        Target desktop user (required)
 #   --no-packages        Skip package installation
 #   --no-services        Skip service enabling
-#   --no-payload         Skip restoring config/bin/apps payload from this repo
+#   --no-payload         Skip restoring config/bin/apps payload
 #   --no-dotfiles        Skip dotfiles bare-repo checkout
 #   --thinkpad           Apply ThinkPad-specific tweaks (TLP enable, etc.) (default: on)
 #   --no-thinkpad        Skip ThinkPad-specific tweaks
+#   --payload-release <tag>  GitHub release tag to download payload from (default: payload-v1)
+#   --payload-repo <owner/repo>  Repo containing payload release (default: LeoVera-dev/void-thinkpad-setup)
 #   --dry-run            Print actions without changing system
 #   -h, --help
 
@@ -26,6 +28,9 @@ DO_PAYLOAD=1
 DO_DOTFILES=1
 DO_THINKPAD=1
 DRY_RUN=0
+PAYLOAD_RELEASE="payload-v1"
+PAYLOAD_REPO="LeoVera-dev/void-thinkpad-setup"
+
 
 log()  { printf "\033[1;32m==>\033[0m %s\n" "$*"; }
 warn() { printf "\033[1;33m[warn]\033[0m %s\n" "$*"; }
@@ -61,6 +66,8 @@ while [[ $# -gt 0 ]]; do
     --no-dotfiles) DO_DOTFILES=0; shift ;;
     --thinkpad) DO_THINKPAD=1; shift ;;
     --no-thinkpad) DO_THINKPAD=0; shift ;;
+    --payload-release) PAYLOAD_RELEASE="${2:-}"; shift 2 ;;
+    --payload-repo) PAYLOAD_REPO="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown argument: $1" ;;
@@ -179,9 +186,65 @@ reassemble_chunks() {
   return 0
 }
 
+download_payload_release() {
+  local payload_dir="$SCRIPT_DIR/payload"
+  local chunks_dir="$payload_dir/chunks"
+  local marker="$payload_dir/.release-$PAYLOAD_RELEASE.ok"
+
+  # already present
+  if [[ -f "$chunks_dir/config-all.tar.gz.part-000" && -f "$chunks_dir/helium.AppImage.part-000" && -f "$payload_dir/nvim-config.tar.gz" ]]; then
+    return 0
+  fi
+  [[ -f "$marker" ]] && return 0
+
+  if ! have gh; then
+    warn "gh (GitHub CLI) not found; cannot download payload release automatically"
+    warn "Install github-cli or place payload in $payload_dir"
+    return 1
+  fi
+
+  log "Downloading payload release $PAYLOAD_RELEASE from $PAYLOAD_REPO"
+  run mkdir -p "$chunks_dir"
+  local dl_dir="/tmp/void-setup-payload-dl"
+  run mkdir -p "$dl_dir"
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] sudo -u $TARGET_USER gh release download $PAYLOAD_RELEASE -R $PAYLOAD_REPO -D $dl_dir --clobber --pattern 'void-payload.tar.gz.part-*'"
+    echo "[dry-run] reassemble and extract payload"
+    return 0
+  fi
+
+  # Private repo: authenticate first as target user: gh auth login
+  sudo -u "$TARGET_USER" -H gh release download "$PAYLOAD_RELEASE" -R "$PAYLOAD_REPO" -D "$dl_dir" --clobber --pattern 'void-payload.tar.gz.part-*'
+
+  local first="$dl_dir/void-payload.tar.gz.part-00"
+  if [[ ! -f "$first" ]]; then
+    # maybe single asset
+    first="$dl_dir/void-payload.tar.gz"
+    if [[ -f "$first" ]]; then
+      log "Extracting payload archive"
+      tar -xzf "$first" -C "$SCRIPT_DIR"
+      touch "$marker"
+      return 0
+    fi
+    err "Payload download did not produce expected files in $dl_dir"
+    return 1
+  fi
+
+  log "Reassembling payload archive"
+  cat "$dl_dir"/void-payload.tar.gz.part-* > "$dl_dir/void-payload.tar.gz"
+  log "Extracting payload archive"
+  tar -xzf "$dl_dir/void-payload.tar.gz" -C "$SCRIPT_DIR"
+  rm -rf "$dl_dir"
+  touch "$marker"
+}
+
 restore_payload() {
   log "Restoring payload (config, bin scripts, local apps)"
   local payload="$SCRIPT_DIR/payload"
+
+  download_payload_release || warn "Payload download failed/missing; continuing if local payload exists"
+
 
   # Ensure dirs
   as_user mkdir -p "$TARGET_HOME/bin" "$TARGET_HOME/.local/bin" "$TARGET_HOME/.local/share" "$TARGET_HOME/.local/opt" "$TARGET_HOME/.config" "$TARGET_HOME/Pictures/Screenshots" "$TARGET_HOME/Projects"
