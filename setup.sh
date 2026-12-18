@@ -155,6 +155,37 @@ install_keyd_system_conf() {
   run install -m 0644 "$SCRIPT_DIR/configs/keyd-default.conf" /etc/keyd/default.conf
 }
 
+install_niri_session_fix() {
+  log "Installing Void-safe niri session launcher (workaround for niri --session freeze on Void/elogind)"
+  run install -d -m 0755 /usr/local/bin
+  run install -m 0755 "$SCRIPT_DIR/configs/niri-session" /usr/local/bin/niri-session
+
+  run install -d -m 0755 "$TARGET_HOME/bin"
+  run install -m 0755 "$SCRIPT_DIR/configs/niri-session" "$TARGET_HOME/bin/niri-session"
+  run chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/bin/niri-session" || true
+
+  # Install a Wayland session entry that uses the safe wrapper.
+  # Packaged niri.desktop may use `niri --session`, which can freeze on Void.
+  if [[ -d /usr/share/wayland-sessions || "$DRY_RUN" -eq 1 ]]; then
+    run mkdir -p /usr/share/wayland-sessions
+    if [[ -f /usr/share/wayland-sessions/niri.desktop && ! -f /usr/share/wayland-sessions/niri.desktop.pkg && "$DRY_RUN" -eq 0 ]]; then
+      cp -a /usr/share/wayland-sessions/niri.desktop /usr/share/wayland-sessions/niri.desktop.pkg
+    fi
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      echo "[dry-run] write /usr/share/wayland-sessions/niri.desktop (Exec=/usr/local/bin/niri-session)"
+    else
+      cat > /usr/share/wayland-sessions/niri.desktop <<'DESK'
+[Desktop Entry]
+Name=Niri (Void-safe)
+Comment=A scrollable-tiling Wayland compositor (dbus-run-session, no --session)
+Exec=/usr/local/bin/niri-session
+Type=Application
+DesktopNames=niri
+DESK
+    fi
+  fi
+}
+
 ensure_groups() {
   log "Ensuring $TARGET_USER is in common desktop groups"
   local groups=(wheel audio video input network bluetooth storage lp scanner)
@@ -484,11 +515,14 @@ What was restored:
 
 IMPORTANT manual steps:
   1. Reboot.
-  2. Log in via SDDM and choose the niri session (or run ~/bin/niri-session from a TTY).
+  2. Log in via SDDM and choose the **Niri (Void-safe)** session (or run ~/bin/niri-session from a TTY).
   3. Wi-Fi: nmtui
   4. Audio: wpctl status (pipewire is spawned by niri config)
   5. Edit ~/.config/niri/config.kdl output names/positions for the ThinkPad screen.
   6. If brightness/media keys behave oddly on ThinkPad, check /sys/class/backlight and adjust niri binds.
+
+If niri freezes on login (Void bug): make sure you are NOT using `niri --session`.
+This setup installs /usr/local/bin/niri-session (dbus-run-session wrapper) and a matching Wayland session entry.
 
 Secrets / auth (not stored in repo):
   - Recreate ~/.config/opencode/service.json manually if needed.
@@ -506,7 +540,7 @@ EOF
 
 main() {
   if [[ "$DO_PACKAGES" -eq 1 ]]; then install_packages; else warn "Skipping packages"; fi
-  if [[ "$DO_SERVICES" -eq 1 ]]; then enable_services; install_keyd_system_conf; else warn "Skipping services/keyd"; fi
+  if [[ "$DO_SERVICES" -eq 1 ]]; then enable_services; install_keyd_system_conf; install_niri_session_fix; else warn "Skipping services/keyd"; fi
   ensure_groups
   setup_flatpak
   # Restore dotfiles repo first, then payload config (payload contains exact current files)

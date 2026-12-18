@@ -88,4 +88,5 @@ Payload contains:
 
 - PipeWire is started by niri config (`spawn-at-startup "pipewire"`), matching the current setup.
 - `~/bin/niri-session` launches niri via `dbus-run-session -- /usr/bin/niri` (the Void-safe pattern).
+- The setup also installs `/usr/local/bin/niri-session` and overwrites `/usr/share/wayland-sessions/niri.desktop` to use it (backs up the package file as `niri.desktop.pkg`). This avoids the known Void issue where `niri --session` can freeze on login.
 - The setup is opinionated/personal; review before running.

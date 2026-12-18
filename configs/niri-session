@@ -1,0 +1,14 @@
+#!/bin/sh
+# Void-safe niri launcher.
+# Do NOT use `niri --session` on Void (elogind/no systemd): it can freeze on login.
+# This starts niri under a private dbus session bus.
+export XCURSOR_THEME="${XCURSOR_THEME:-everforest-cursors}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=niri
+export XDG_SESSION_DESKTOP=niri
+
+if command -v dbus-run-session >/dev/null 2>&1; then
+	exec dbus-run-session -- /usr/bin/niri "$@"
+fi
+exec /usr/bin/niri "$@"
