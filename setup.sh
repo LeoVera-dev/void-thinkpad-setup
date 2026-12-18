@@ -164,6 +164,15 @@ install_niri_session_fix() {
   run install -m 0755 "$SCRIPT_DIR/configs/niri-session" "$TARGET_HOME/bin/niri-session"
   run chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/bin/niri-session" || true
 
+  # Also patch any lingering --session launcher in home
+  for f in "$TARGET_HOME/bin/niri-session" "$TARGET_HOME/.local/bin/niri-session"; do
+    if [[ -f "$f" ]] && grep -q -- '--session' "$f" && [[ "$DRY_RUN" -eq 0 ]]; then
+      cp -a "$f" "$f.bak"
+      install -m 0755 "$SCRIPT_DIR/configs/niri-session" "$f"
+      chown "$TARGET_USER:$TARGET_USER" "$f" || true
+    fi
+  done
+
   # Install a Wayland session entry that uses the safe wrapper.
   # Packaged niri.desktop may use `niri --session`, which can freeze on Void.
   if [[ -d /usr/share/wayland-sessions ]] || [[ -d /usr/share/niri ]]; then
