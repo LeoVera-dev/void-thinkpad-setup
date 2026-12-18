@@ -166,7 +166,7 @@ install_niri_session_fix() {
 
   # Install a Wayland session entry that uses the safe wrapper.
   # Packaged niri.desktop may use `niri --session`, which can freeze on Void.
-  if [[ -d /usr/share/wayland-sessions || "$DRY_RUN" -eq 1 ]]; then
+  if [[ -d /usr/share/wayland-sessions ]] || [[ -d /usr/share/niri ]]; then
     run mkdir -p /usr/share/wayland-sessions
     if [[ -f /usr/share/wayland-sessions/niri.desktop && ! -f /usr/share/wayland-sessions/niri.desktop.pkg && "$DRY_RUN" -eq 0 ]]; then
       cp -a /usr/share/wayland-sessions/niri.desktop /usr/share/wayland-sessions/niri.desktop.pkg
@@ -183,6 +183,10 @@ Type=Application
 DesktopNames=niri
 DESK
     fi
+  elif [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] would install /usr/share/wayland-sessions/niri.desktop if present"
+  else
+    warn "No /usr/share/wayland-sessions found; skipping .desktop install (run after niri package is installed)"
   fi
 }
 
@@ -237,16 +241,24 @@ download_payload_release() {
   log "Downloading payload release $PAYLOAD_RELEASE from $PAYLOAD_REPO"
   run mkdir -p "$chunks_dir"
   local dl_dir="/tmp/void-setup-payload-dl"
+  run rm -rf "$dl_dir"
   run mkdir -p "$dl_dir"
 
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "[dry-run] sudo -u $TARGET_USER gh release download $PAYLOAD_RELEASE -R $PAYLOAD_REPO -D $dl_dir --clobber --pattern 'void-payload.tar.gz.part-*'"
+    echo "[dry-run] sudo -u $TARGET_USER env HOME=$TARGET_HOME gh release download $PAYLOAD_RELEASE -R $PAYLOAD_REPO -D $dl_dir --clobber -p 'void-payload.tar.gz.part-*'"
     echo "[dry-run] reassemble and extract payload"
     return 0
   fi
 
   # Private repo: authenticate first as target user: gh auth login
-  sudo -u "$TARGET_USER" -H gh release download "$PAYLOAD_RELEASE" -R "$PAYLOAD_REPO" -D "$dl_dir" --clobber --pattern 'void-payload.tar.gz.part-*'
+  if ! sudo -u "$TARGET_USER" -H env HOME="$TARGET_HOME" gh auth status >/dev/null 2>&1; then
+    warn "gh is not authenticated for $TARGET_USER. Run: gh auth login"
+  fi
+  if ! sudo -u "$TARGET_USER" -H env HOME="$TARGET_HOME" gh release download "$PAYLOAD_RELEASE" -R "$PAYLOAD_REPO" -D "$dl_dir" --clobber -p 'void-payload.tar.gz.part-*'; then
+    err "Failed to download payload release. Make sure $TARGET_USER ran: gh auth login"
+    rm -rf "$dl_dir"
+    return 1
+  fi
 
   local first="$dl_dir/void-payload.tar.gz.part-00"
   if [[ ! -f "$first" ]]; then
@@ -256,6 +268,7 @@ download_payload_release() {
       log "Extracting payload archive"
       tar -xzf "$first" -C "$SCRIPT_DIR"
       touch "$marker"
+      rm -rf "$dl_dir"
       return 0
     fi
     err "Payload download did not produce expected files in $dl_dir"
@@ -274,7 +287,11 @@ restore_payload() {
   log "Restoring payload (config, bin scripts, local apps)"
   local payload="$SCRIPT_DIR/payload"
 
-  download_payload_release || warn "Payload download failed/missing; continuing if local payload exists"
+  if ! download_payload_release; then
+    if [[ "$DO_PAYLOAD" -eq 1 ]]; then
+      die "Payload download/extract failed. Run 'gh auth login' as $TARGET_USER, then rerun. Or use --no-payload."
+    fi
+  fi
 
 
   # Ensure dirs
@@ -296,14 +313,14 @@ restore_payload() {
   if reassemble_chunks "$payload/chunks/config-all.tar.gz.part-" "$cfg_all_tmp"; then
     log "Extracting full config archive to $TARGET_HOME"
     if [[ "$DRY_RUN" -eq 0 ]]; then
-      tar -xzf "$cfg_all_tmp" -C "$TARGET_HOME"
+      tar --no-same-owner --no-same-permissions -xzf "$cfg_all_tmp" -C "$TARGET_HOME"
       rm -f "$cfg_all_tmp"
     else
-      echo "[dry-run] tar -xzf $cfg_all_tmp -C $TARGET_HOME"
+      echo "[dry-run] tar --no-same-owner --no-same-permissions -xzf $cfg_all_tmp -C $TARGET_HOME"
     fi
   elif [[ -f "$cfg_desktop" ]]; then
     log "Extracting desktop config archive to $TARGET_HOME"
-    run tar -xzf "$cfg_desktop" -C "$TARGET_HOME"
+    run tar --no-same-owner --no-same-permissions -xzf "$cfg_desktop" -C "$TARGET_HOME"
   else
     warn "No config archive found in payload"
   fi
@@ -322,7 +339,7 @@ restore_payload() {
   if [[ -f "$payload/nvim-config.tar.gz" ]]; then
     log "Restoring nvim config snapshot"
     as_user mkdir -p "$TARGET_HOME/.config/nvim"
-    run tar -xzf "$payload/nvim-config.tar.gz" -C "$TARGET_HOME/.config/nvim"
+    run tar --no-same-owner --no-same-permissions -xzf "$payload/nvim-config.tar.gz" -C "$TARGET_HOME/.config/nvim"
   fi
 
   # Local apps from chunks
@@ -386,9 +403,9 @@ restore_dotfiles() {
   elif [[ -f "$payload_tar" ]]; then
     log "Extracting dotfiles bare repo from payload"
     if [[ "$DRY_RUN" -eq 0 ]]; then
-      tar -xzf "$payload_tar" -C "$TARGET_HOME"
+      tar --no-same-owner -xzf "$payload_tar" -C "$TARGET_HOME"
     else
-      echo "[dry-run] tar -xzf $payload_tar -C $TARGET_HOME"
+      echo "[dry-run] tar --no-same-owner -xzf $payload_tar -C $TARGET_HOME"
     fi
   else
     log "Cloning dotfiles from GitHub"
@@ -540,7 +557,7 @@ EOF
 
 main() {
   if [[ "$DO_PACKAGES" -eq 1 ]]; then install_packages; else warn "Skipping packages"; fi
-  if [[ "$DO_SERVICES" -eq 1 ]]; then enable_services; install_keyd_system_conf; install_niri_session_fix; else warn "Skipping services/keyd"; fi
+  if [[ "$DO_SERVICES" -eq 1 ]]; then enable_services; install_keyd_system_conf; else warn "Skipping services/keyd"; fi
   ensure_groups
   setup_flatpak
   # Restore dotfiles repo first, then payload config (payload contains exact current files)
@@ -549,6 +566,7 @@ main() {
   if [[ "$DO_DOTFILES" -eq 1 ]]; then restore_nvim_repo; fi
   install_themes_icons
   set_default_shell
+  install_niri_session_fix
   thinkpad_tweaks
   post_install_notes
 }
