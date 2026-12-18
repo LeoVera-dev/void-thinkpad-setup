@@ -53,12 +53,12 @@ DESK
 done
 
 # enable core services if present
-for svc in dbus elogind NetworkManager sddm; do
+for svc in dbus elogind NetworkManager sddm lightdm gdm; do
   if [ -d "/etc/sv/$svc" ]; then
     ln -sf "/etc/sv/$svc" "/var/service/$svc" || true
   fi
 done
 
 echo "Installed /usr/local/bin/niri-session and patched niri session desktop entries"
-echo "Enabled (if present): dbus elogind NetworkManager sddm"
-echo "Reboot recommended. Or: sv restart sddm"
+echo "Enabled (if present): dbus elogind NetworkManager and your display manager"
+echo "Reboot recommended. Or restart your display manager service."

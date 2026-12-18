@@ -136,8 +136,13 @@ enable_services() {
     keyd
     bluetoothd
     udevd
-    sddm
   )
+  # enable whichever display manager exists (XFCE image may use lightdm)
+  for dm in sddm lightdm gdm; do
+    if [[ -d "/etc/sv/$dm" ]]; then
+      services+=("$dm")
+    fi
+  done
   for svc in "${services[@]}"; do
     enable_service "$svc"
   done

@@ -6,7 +6,8 @@ This repo is **private** because it also contains a snapshot of my configs, loca
 
 ## What this sets up
 
-- **Void packages** (desktop/dev/fonts/firmware): niri, Waybar, mako, fuzzel, ghostty, kitty, pipewire/wireplumber, NetworkManager, bluez, keyd, sddm, zsh, starship, tmux, neovim, yazi, etc. (see [`pkg/packages.txt`](pkg/packages.txt))
+- **Primary DE/WM: Niri** (Wayland). XFCE can remain installed as a secondary/debug desktop.
+- **Void packages** (desktop/dev/fonts/firmware): niri, Waybar, mako, fuzzel, ghostty, kitty, pipewire/wireplumber, NetworkManager, bluez, keyd, display manager, zsh, starship, tmux, neovim, yazi, etc. (see [`pkg/packages.txt`](pkg/packages.txt))
 - **runit services**: dbus, NetworkManager, acpid, chronyd, keyd, bluetoothd, udevd, sddm, elogind, polkitd (+ optional tlp for ThinkPad)
 - **System config**: `/etc/keyd/default.conf` (Caps tap=Esc, hold=Ctrl)
 - **My dotfiles (exact)**: restores bare repo `~/.dotfiles` from [`payload/dotfiles.git.tar.gz`](payload/dotfiles.git.tar.gz) and checks it out to `$HOME`
@@ -38,9 +39,9 @@ sudo ./setup.sh --user "$USER"
 # sudo ./setup.sh --user "$USER" --dry-run
 ```
 
-Then reboot, log in via SDDM, and pick **Niri (Void-safe)** (or run `~/bin/niri-session` from a TTY).
+Then reboot, log in via your display manager (SDDM/LightDM from XFCE image) and pick **Niri (Void-safe)** as the session (XFCE remains installed for debugging). You can also run `~/bin/niri-session` from a TTY.
 
-> Void/XFCE install note: this setup fixes the known Void issue where `niri --session` can freeze on login by installing a dbus-run-session wrapper and replacing niri session desktop entries.
+> Void note: this setup fixes the known Void issue where `niri --session` can freeze on login by installing a dbus-run-session wrapper and replacing niri session desktop entries.
 
 ## Flags
 
