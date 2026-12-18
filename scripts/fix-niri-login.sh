@@ -33,6 +33,32 @@ Type=Application
 DesktopNames=niri
 DESK
 
-echo "Installed /usr/local/bin/niri-session and /usr/share/wayland-sessions/niri.desktop"
-echo "Make sure services are enabled: dbus elogind sddm"
-echo "Then reboot or restart sddm: sudo sv restart sddm"
+# also patch any other niri*.desktop files containing --session
+for d in /usr/share/wayland-sessions /usr/local/share/wayland-sessions; do
+  [ -d "$d" ] || continue
+  for f in "$d"/niri*.desktop; do
+    [ -f "$f" ] || continue
+    if grep -q -- '--session' "$f" 2>/dev/null; then
+      cp -a "$f" "$f.bak-voidfix" 2>/dev/null || true
+      cat > "$f" <<'DESK'
+[Desktop Entry]
+Name=Niri (Void-safe)
+Comment=A scrollable-tiling Wayland compositor (dbus-run-session, no --session)
+Exec=/usr/local/bin/niri-session
+Type=Application
+DesktopNames=niri
+DESK
+    fi
+  done
+done
+
+# enable core services if present
+for svc in dbus elogind NetworkManager sddm; do
+  if [ -d "/etc/sv/$svc" ]; then
+    ln -sf "/etc/sv/$svc" "/var/service/$svc" || true
+  fi
+done
+
+echo "Installed /usr/local/bin/niri-session and patched niri session desktop entries"
+echo "Enabled (if present): dbus elogind NetworkManager sddm"
+echo "Reboot recommended. Or: sv restart sddm"

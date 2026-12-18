@@ -78,6 +78,7 @@ gnome-keyring
 libnotify
 ImageMagick
 xtools
+openssh
 github-cli
 
 # Fonts / themes

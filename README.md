@@ -21,7 +21,7 @@ This repo is **private** because it also contains a snapshot of my configs, loca
 ```sh
 # 1) base packages
 sudo xbps-install -Syu xbps
-sudo xbps-install -Sy git
+sudo xbps-install -Sy git github-cli
 
 # 2) clone this repo
 git clone https://github.com/LeoVera-dev/void-thinkpad-setup.git
@@ -38,7 +38,9 @@ sudo ./setup.sh --user "$USER"
 # sudo ./setup.sh --user "$USER" --dry-run
 ```
 
-Then reboot, log in via SDDM, and pick the **niri** session (or run `~/bin/niri-session` from a TTY).
+Then reboot, log in via SDDM, and pick **Niri (Void-safe)** (or run `~/bin/niri-session` from a TTY).
+
+> Void/XFCE install note: this setup fixes the known Void issue where `niri --session` can freeze on login by installing a dbus-run-session wrapper and replacing niri session desktop entries.
 
 ## Flags
 

@@ -128,6 +128,8 @@ enable_services() {
   log "Enabling runit services"
   local services=(
     dbus
+    elogind
+    polkitd
     NetworkManager
     acpid
     chronyd
@@ -135,11 +137,19 @@ enable_services() {
     bluetoothd
     udevd
     sddm
-    elogind
-    polkitd
   )
   for svc in "${services[@]}"; do
     enable_service "$svc"
+  done
+
+  # avoid conflicting network stacks when using NetworkManager
+  for svc in dhcpcd wpa_supplicant; do
+    if [[ -e /var/service/$svc && ! -L /var/service/$svc ]]; then
+      warn "Service /var/service/$svc is not a symlink; leaving it alone"
+    elif [[ -L /var/service/$svc ]]; then
+      log "Disabling conflicting network service: $svc"
+      run rm -f "/var/service/$svc" || true
+    fi
   done
 
   warn "sshd is NOT enabled by default. Enable manually if you want: sudo ln -s /etc/sv/sshd /var/service/"
@@ -196,6 +206,27 @@ DESK
     echo "[dry-run] would install /usr/share/wayland-sessions/niri.desktop if present"
   else
     warn "No /usr/share/wayland-sessions found; skipping .desktop install (run after niri package is installed)"
+  fi
+
+  # Safety: if any niri session file still contains --session, force-rewrite it.
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    for d in /usr/share/wayland-sessions /usr/local/share/wayland-sessions; do
+      [[ -d "$d" ]] || continue
+      for f in "$d"/niri*.desktop; do
+        [[ -f "$f" ]] || continue
+        if grep -q -- '--session' "$f" 2>/dev/null; then
+          cp -a "$f" "$f.bak-voidfix" 2>/dev/null || true
+          cat > "$f" <<'DESK'
+[Desktop Entry]
+Name=Niri (Void-safe)
+Comment=A scrollable-tiling Wayland compositor (dbus-run-session, no --session)
+Exec=/usr/local/bin/niri-session
+Type=Application
+DesktopNames=niri
+DESK
+        fi
+      done
+    done
   fi
 }
 
@@ -331,7 +362,7 @@ restore_payload() {
     log "Extracting desktop config archive to $TARGET_HOME"
     run tar --no-same-owner --no-same-permissions -xzf "$cfg_desktop" -C "$TARGET_HOME"
   else
-    warn "No config archive found in payload"
+    warn "No config archive found in payload (did payload download/extract succeed?)"
   fi
 
   # Never restore secret host tokens by accident
