@@ -524,7 +524,23 @@ install_themes_icons() {
 set_default_shell() {
   local zsh_path
   zsh_path="$(command -v zsh || true)"
+  if [[ -z "$zsh_path" && -x /usr/bin/zsh ]]; then zsh_path=/usr/bin/zsh; fi
   [[ -z "$zsh_path" ]] && { warn "zsh not found"; return 0; }
+
+  # ensure login shell is allowed (Void/sshd/login reject shells not in /etc/shells)
+  if [[ -f /etc/shells ]] && ! grep -qxF "$zsh_path" /etc/shells; then
+    log "Adding $zsh_path to /etc/shells"
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+      echo "$zsh_path" >> /etc/shells
+    else
+      echo "[dry-run] echo $zsh_path >> /etc/shells"
+    fi
+  fi
+  # common alternate path
+  if [[ -x /usr/bin/zsh && -f /etc/shells ]] && ! grep -qxF /usr/bin/zsh /etc/shells && [[ "$DRY_RUN" -eq 0 ]]; then
+    echo /usr/bin/zsh >> /etc/shells
+  fi
+
   local current_shell
   current_shell="$(getent passwd "$TARGET_USER" | cut -d: -f7)"
   if [[ "$current_shell" == "$zsh_path" ]]; then
