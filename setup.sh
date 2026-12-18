@@ -233,6 +233,12 @@ DESK
       done
     done
   fi
+
+  # Do not start/validate niri here; on Void it may try to open a TTY session.
+  # Config comes from the known-good snapshot; verify session files instead.
+  if grep -R -- '--session' /usr/share/wayland-sessions/niri*.desktop /usr/local/share/wayland-sessions/niri*.desktop >/dev/null 2>&1; then
+    warn "A niri desktop entry still contains --session; login may freeze on Void."
+  fi
 }
 
 ensure_groups() {
