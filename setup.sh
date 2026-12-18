@@ -564,6 +564,81 @@ setup_flatpak() {
   fi
 }
 
+configure_thinkpad_audio() {
+  [[ "$DO_THINKPAD" -eq 1 ]] || return 0
+  log "Configuring ThinkPad audio keys (ALSA) and Waybar volume module"
+
+  # ThinkPad F1=mute, F2=volume down, F3=volume up, F4=mic mute.
+  # PipeWire has no ALSA sink on this machine, so use ALSA directly.
+  local niri_cfg="$TARGET_HOME/.config/niri/config.kdl"
+  if [[ -f "$niri_cfg" && "$DRY_RUN" -eq 0 ]]; then
+    python3 - "$niri_cfg" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+binds = [
+    ('F1', 'amixer -c 0 sset Master toggle'),
+    ('F2', 'amixer -c 0 sset Master 5%-'),
+    ('F3', 'amixer -c 0 sset Master 5%+'),
+    ('F4', 'amixer -c 0 sset Capture toggle'),
+]
+for key, _ in binds:
+    s = re.sub(r'^    ' + key + r'\s+allow-when-locked=true \{ spawn-sh "[^"]+"; \}\n', '', s, flags=re.M)
+block = ''.join('    %-20s allow-when-locked=true { spawn-sh "%s"; }\n' % (k, v) for k, v in binds)
+if '    XF86AudioMute' in s:
+    s = s.replace('    XF86AudioMute', block + '    XF86AudioMute', 1)
+else:
+    s += '\n' + block
+open(p, 'w').write(s)
+PY
+  fi
+
+  local wb_cfg="$TARGET_HOME/.config/waybar/config.jsonc"
+  if [[ -f "$wb_cfg" && "$DRY_RUN" -eq 0 ]]; then
+    run install -m 0755 "$SCRIPT_DIR/configs/waybar-volume" "$TARGET_HOME/.local/bin/waybar-volume"
+    run chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.local/bin/waybar-volume" || true
+    python3 - "$wb_cfg" "$TARGET_HOME/.config/waybar/style.css" <<'PY'
+import sys
+cfg, css = sys.argv[1], sys.argv[2]
+s = open(cfg).read()
+s = s.replace('"modules-right": ["pulseaudio",', '"modules-right": ["custom/volume",', 1)
+if '"custom/volume"' not in s:
+    old = '''  "pulseaudio": {
+    "format": "vol {volume}%",
+    "format-muted": "muted",
+    "tooltip-format": "{desc}"
+  },'''
+    new = '''  "custom/volume": {
+    "format": "{text}",
+    "tooltip-format": "{tooltip}",
+    "return-type": "json",
+    "interval": 2,
+    "exec": "/home/leo/.local/bin/waybar-volume",
+    "on-click": "/home/leo/.local/bin/waybar-volume toggle",
+    "on-scroll-up": "/home/leo/.local/bin/waybar-volume up",
+    "on-scroll-down": "/home/leo/.local/bin/waybar-volume down"
+  },'''
+    if old in s:
+        s = s.replace(old, new, 1)
+open(cfg, 'w').write(s)
+c = open(css).read().replace('#pulseaudio', '#custom-volume')
+open(css, 'w').write(c)
+PY
+  fi
+
+  # pi wrapper must be a symlink so it resolves ~/.pi/agent correctly.
+  if [[ -f "$TARGET_HOME/.pi/agent/bin/pi" && "$DRY_RUN" -eq 0 ]]; then
+    run ln -sfn "$TARGET_HOME/.pi/agent/bin/pi" "$TARGET_HOME/.local/bin/pi"
+  fi
+
+  # Local llama.cpp server as a runit service (Void has no systemd).
+  if [[ -d /etc/sv && -f "$TARGET_HOME/.local/bin/llama-server" && "$DRY_RUN" -eq 0 ]]; then
+    run mkdir -p /etc/sv/llama-server
+    run install -m 0755 "$SCRIPT_DIR/configs/llama-server-runit" /etc/sv/llama-server/run
+    run ln -sfn /etc/sv/llama-server /etc/runit/runsvdir/default/llama-server
+  fi
+}
+
 thinkpad_tweaks() {
   [[ "$DO_THINKPAD" -eq 1 ]] || { warn "Skipping ThinkPad tweaks"; return 0; }
   log "Applying ThinkPad-friendly tweaks"
@@ -601,7 +676,8 @@ IMPORTANT manual steps:
   1. Reboot.
   2. Log in via SDDM and choose the **Niri (Void-safe)** session (or run ~/bin/niri-session from a TTY).
   3. Wi-Fi: nmtui
-  4. Audio: wpctl status (pipewire is spawned by niri config)
+  4. Audio: F1 mute, F2 volume down, F3 volume up, F4 mic mute (ALSA);
+     Waybar shows the same volume. PipeWire ALSA sink is unavailable here.
   5. Edit ~/.config/niri/config.kdl output names/positions for the ThinkPad screen.
   6. If brightness/media keys behave oddly on ThinkPad, check /sys/class/backlight and adjust niri binds.
 
@@ -634,6 +710,7 @@ main() {
   install_themes_icons
   set_default_shell
   install_niri_session_fix
+  configure_thinkpad_audio
   thinkpad_tweaks
   post_install_notes
 }

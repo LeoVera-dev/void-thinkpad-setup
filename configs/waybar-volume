@@ -1,0 +1,15 @@
+#!/bin/sh
+# Waybar volume module using ALSA.
+# The ThinkPad's PipeWire stack does not expose the HDA-Intel card as a
+# PipeWire sink, so wpctl/pactl cannot be used for volume here.
+case "$1" in
+  up)     amixer -c 0 sset Master 5%+ >/dev/null 2>&1; exit 0 ;;
+  down)   amixer -c 0 sset Master 5%- >/dev/null 2>&1; exit 0 ;;
+  toggle) amixer -c 0 sset Master toggle >/dev/null 2>&1; exit 0 ;;
+esac
+line=$(amixer -c 0 get Master 2>/dev/null | tail -1)
+vol=$(printf '%s\n' "$line" | sed -n 's/.*\[\([0-9]*\)%\].*/\1/p')
+case "$line" in
+  *"[off]"*) printf '{"text":"muted","class":"muted","tooltip":"Master muted (ALSA)"}\n' ;;
+  *)         printf '{"text":"vol %s%%","tooltip":"Master %s%% (ALSA)"}\n' "$vol" "$vol" ;;
+esac
